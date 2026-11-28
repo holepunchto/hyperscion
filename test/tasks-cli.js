@@ -518,6 +518,37 @@ test('tasks: split with several paths and a spec, task show, hs help, usage erro
   t.ok(/you lead/.test(started.stdout), started.stdout + started.stderr)
   t.ok(/spec: weight: 0\.40\/kg to 2 kg/.test(started.stdout), started.stdout)
 
+  // --json for scripts (basket-qvac): the board, a start's result, and info
+  const board = (await tm.as('a1', ['task', 'list', '--json'])).stdout
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+  const subRow = board.find((r) => r.id === sub)
+  t.is(subRow.state, 'led', JSON.stringify(subRow))
+  t.is(subRow.lead, 'a2')
+  t.alike(subRow.paths, ['/src/pricing.js', '/src/report.js', '/src/cli.js'])
+  t.ok(/^weight: 0\.40/.test(subRow.spec), subRow.spec)
+  const bare = (await tm.as('a1', ['task', '--json'])).stdout.trim().split('\n')
+  t.is(bare.length, board.length, 'hs task --json lists the same board')
+  const aside = await tm.as('a1', ['task', 'start', sub, '--if-free', '--no-review', '--json'])
+  t.is(aside.code, 0, aside.stderr)
+  const res = JSON.parse(aside.stdout)
+  t.is(res.task, sub)
+  t.is(res.result, 'aside', aside.stdout)
+  t.is(res.lead, 'a2')
+  t.is(res.reviewer, false)
+  t.is(res.you, 'a1')
+  const renew = JSON.parse((await tm.as('a2', ['task', 'start', sub, '--json'])).stdout)
+  t.is(renew.result, 'lead', JSON.stringify(renew))
+  const infoJson = JSON.parse((await tm.as('a1', ['info', '--json'])).stdout)
+  t.is(infoJson.writable, true)
+  t.is(infoJson.handle, 'a1')
+  t.ok(
+    infoJson.main.seq >= 1 && typeof infoJson.main.hash === 'string',
+    JSON.stringify(infoJson.main)
+  )
+  t.ok(infoJson.invite && infoJson.repo, JSON.stringify(infoJson))
+
   // q0-v030-1's asks: wait until someone takes a task; a teammate who started after you, or
   // stepped away, is named as such; --if-free stepping away is exit 0
   await tm.as('a1', ['sync'])
@@ -606,6 +637,13 @@ test('tasks: split with several paths and a spec, task show, hs help, usage erro
     ).test(waited.stdout),
     waited.stdout + waited.stderr
   )
+  const asJson = await tm.as('a2', ['watch', '--new-task', '--json', '--timeout', '30'])
+  const row = asJson.stdout
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+    .find((r) => r.id === crId)
+  t.ok(row && row.state === 'open' && /Price by the kilogram/.test(row.spec), asJson.stdout)
   const unknown = await tm.as('a1', ['task', 'frob'])
   t.ok(/unknown command "frob" for hs task: one of list, show/.test(unknown.stderr), unknown.stderr)
 })

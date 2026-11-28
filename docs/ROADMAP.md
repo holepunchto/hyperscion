@@ -372,6 +372,48 @@ writes after that, and a hub doesn't re-admit its key from an admit folder. What
 - **Admit folders.** Anyone who can write to one gets in with a fresh key. Closing it, or a
   signed one-time invite instead of a folder, is the fix.
 
+### A hub on the same machine shouldn't need the internet
+
+Found on 2026-11-25, on a phone hotspot (5G, so carrier-grade NAT behind the phone's): with the
+hub and the worktree on the same laptop, `hs land`, `hs doctor` and the rest sometimes found no
+peers, after 13 s to over a minute. Other times the same command worked in about 4 s.
+
+What we measured on that network:
+
+- **Raw hyperdht was fine.** The DHT saw a firewalled, randomizing NAT, the hardest kind to
+  holepunch. Even so, two fresh DHT nodes on the laptop connected in about 1 s over the LAN
+  address. A server kept up for 5 minutes accepted 15 of 15 fresh connects, in 0.6–2.3 s each.
+- **The public IP was stable.** This matters because hyperdht only tries the LAN address when
+  both peers look like the same public IP (`hyperdht/lib/connect.js`,
+  `clientAddress.host === serverAddress.host`). A carrier that changed a peer's public IP
+  between flows would break that silently, and two randomizing NATs can't holepunch each other
+  without a relay.
+- **hs on a fresh test repo didn't fail.** 40 `hs doctor` runs over 15 minutes all found the
+  hub, in 3.4–5.8 s.
+
+The likely cause, inferred and not yet caught in a log: every `hs` command starts a new
+Hyperswarm (`lib/net.js`). Before it can reach a hub on the same machine, it bootstraps the
+DHT from scratch (about 5 s on that link, 1–2 s on home wifi), looks up the repo's topic and
+relays a handshake through DHT nodes. All of that has to fit inside the command's 10–15 s wait
+for peers, so a few bad seconds on the link turn into `peers 0`. Rootless podman's default
+network showed the same problem: the qvac basket experiment (`basket-qvac-hyperscion`) found no
+peers for a hub on the same machine until it used host networking.
+
+What to build:
+
+- **A same-machine path.** The hub home listens on a local socket in `~/hubs`. When a repo is
+  in a hub home on this machine, `hs` connects over the socket, runs the same encrypted
+  replication and treats it as an ordinary peer connection. Your own hub then answers in about
+  a second whatever the network does: on a plane, behind a bad NAT, or in a container that
+  shares the home through a volume. Teammates still go over the DHT.
+- **Cache DHT nodes between commands** (hyperdht's `nodes` option) so each command skips most of
+  the bootstrap. That would make every command faster, but it doesn't help a flaky link.
+- **Relays** for two randomizing NATs on different machines: blind relays, or a hub that relays.
+  hs has none today, and it's the classic holepunch gap.
+- **Better diagnosis.** When `hs doctor` finds no peers, it should say how far it got
+  (bootstrapped? found the topic? handshake relayed? holepunch tried?) and what NAT the DHT
+  saw. Then the next report from a bad network points at the step that failed.
+
 ### The next big experiment (after M6–M8)
 
 It should test something git structurally can't do, not more of the same team size.

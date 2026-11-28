@@ -5,6 +5,7 @@ const test = require('brittle')
 const { team } = require('./helpers/team')
 
 test('fixes: restore, markers, messages, proposal diffs, approvals across rebases', async (t) => {
+  t.timeout(120_000)
   const tm = await team(t, {
     files: { 'src/a.js': 'a\n', 'CONTRACTS.md': '# contracts\n', 'NOTES.md': '# notes\n' }
   })
@@ -24,6 +25,28 @@ test('fixes: restore, markers, messages, proposal diffs, approvals across rebase
   tm.write('a1', 'src/a.js', '<<<<<<< ours\nx\n=======\ny\n>>>>>>> theirs\n')
   t.ok(/CONFLICT\s+\/src\/a.js/.test((await tm.as('a1', ['status'])).stdout))
   await tm.as('a1', ['restore', 'src/a.js'])
+
+  // restore --all: every change status lists, committed or not; new files go (basket-qvac)
+  tm.write('a1', 'src/a.js', 'edited again\n')
+  await tm.as('a1', ['commit'])
+  tm.write('a1', 'CONTRACTS.md', '# changed\n')
+  tm.write('a1', 'scratch.txt', 'new\n')
+  const all = await tm.as('a1', ['restore', '--all'])
+  t.is(all.code, 0, all.stderr)
+  t.ok(
+    /restored \/CONTRACTS.md[\s\S]*restored \/scratch.txt[\s\S]*restored \/src\/a.js/.test(
+      all.stdout
+    ),
+    all.stdout
+  )
+  t.is(tm.read('a1', 'src/a.js'), 'a\n')
+  t.is(tm.read('a1', 'CONTRACTS.md'), '# contracts\n')
+  t.ok((await tm.as('a1', ['status'])).stdout.includes('clean'), 'nothing left after --all')
+  const none = await tm.as('a1', ['restore', '--all'])
+  t.ok(/nothing to restore/.test(none.stdout), none.stdout)
+  const both = await tm.as('a1', ['restore', '--all', 'src/a.js'])
+  t.is(both.code, 1)
+  t.ok(/not both/.test(both.stderr), both.stderr)
 
   // no -m: the land still says what it is
   tm.write('a1', 'src/b.js', 'b\n')
