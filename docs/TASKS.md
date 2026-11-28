@@ -141,12 +141,14 @@ should read JSON, not the text, which is written for agents and changes as hs im
 ```sh
 hs watch --new-task --json --sync      # blocks until there's work: one task per line
 hs task list --json                    # the board: one task per line (--all for closed ones)
+hs task list --mine --json             # after a restart: the tasks you're on
 hs task start T1a2b3c --if-free --no-review --json
 hs restore --all                       # throw away whatever the tool changed
 hs info --json                         # invite, writer key, main
 ```
 
-A task line has `id`, `title`, `kind`, `state` (`open`, `led`, `done` or `dropped`), `lead`,
+A task line has `id`, `title`, `kind`, `state` (`open`, `led`, `done` or `dropped`), `role`
+(your part: `lead`, `co-lead`, `also`, `stale`, `standing-by` or null), `lead`,
 `coLeads`, `also`, `standingBy`, `stale`, `paths`, `spec`, `author`, `filed`, `parent`,
 `suggestedLead`, `approval` and `doneIn`. `task start --json` prints one object whose
 `result` says what happened:
@@ -164,11 +166,20 @@ It also has `task`, `title`, `lead`, `you`, `reviewer` (true when the closing la
 you), `offline` (true when no peer heard the start), `state`, `paths` and `spec`. Exit codes
 stay as for agents: standing aside is 0. So decide from `result`, not from the code.
 
+`--mine` keeps the tasks you're on: you lead or co-lead them, you started one after its lead,
+or your start went quiet (`stale`: after 20 minutes without `land`, `sync` or a feed; take it
+back with `task start --take`). Standing by to review doesn't count. `hs log --mine` lists
+your own lands.
+
+Any command run with `--json` that fails prints `{"error": "..."}` on stdout and exits 1. The
+message is on stderr too. Warnings (`!! nobody heard you start it`, say) only go to stderr, so
+stdout is always JSON.
+
 ## The commands
 
 | command                                                                         | what                                          |
 | ------------------------------------------------------------------------------- | --------------------------------------------- |
-| `hs task`, `hs task list [--all]`                                               | the board                                     |
+| `hs task`, `hs task list [--all] [--mine] [--json]`                             | the board                                     |
 | `hs task show <task>`                                                           | one task: spec, paths, leads, subtasks        |
 | `hs watch --new-task [--sync] [--json]`                                         | wait for an open task nobody leads            |
 | `hs task new [title] [--from f] [--kind k] [--idea] [--paths p] [--lead h]`     | file a task                                   |

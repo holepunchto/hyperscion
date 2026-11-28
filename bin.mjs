@@ -61,6 +61,11 @@ try {
       .replace(/^Error: /, '')
   }
   console.error('hs: ' + msg)
+  // a script asked for JSON: it gets an object on stdout even when the command fails
+  const dash = argv.indexOf('--')
+  if ((dash === -1 ? argv : argv.slice(0, dash)).includes('--json')) {
+    console.log(JSON.stringify({ error: msg }))
+  }
   if (process.env.HS_DEBUG) console.error(err)
   process.exitCode = 1
 }
