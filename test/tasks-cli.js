@@ -538,6 +538,22 @@ test('tasks: split with several paths and a spec, task show, hs help, usage erro
   t.is(res.lead, 'a2')
   t.is(res.reviewer, false)
   t.is(res.you, 'a1')
+  // --mine: restart recovery finds the tasks you're on (basket-qvac)
+  const mineA2 = (await tm.as('a2', ['task', 'list', '--mine', '--json'])).stdout
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+  t.ok(
+    mineA2.some((r) => r.id === sub && r.role === 'lead'),
+    JSON.stringify(mineA2)
+  )
+  t.ok(mineA2.every((r) => ['lead', 'co-lead', 'also', 'stale'].includes(r.role)))
+  const mineA1 = await tm.as('a1', ['task', '--mine'])
+  t.absent(new RegExp(sub).test(mineA1.stdout), 'a1 is not on it: ' + mineA1.stdout)
+  // a failure with --json still prints an object on stdout
+  const bad = await tm.as('a1', ['task', 'start', 'Tffffff', '--json'])
+  t.is(bad.code, 1)
+  t.ok(/^no task Tffffff/.test(JSON.parse(bad.stdout).error), bad.stdout)
   const renew = JSON.parse((await tm.as('a2', ['task', 'start', sub, '--json'])).stdout)
   t.is(renew.result, 'lead', JSON.stringify(renew))
   const infoJson = JSON.parse((await tm.as('a1', ['info', '--json'])).stdout)
@@ -600,6 +616,9 @@ test('tasks: split with several paths and a spec, task show, hs help, usage erro
     closed.stdout + closed.stderr
   )
   t.is(tm.read('a1', 'src/pricing.js'), '// v2\n', 'and synced it in')
+  // log --mine: only your own lands
+  const mineLog = (await tm.as('a2', ['log', '--mine', '--oneline'])).stdout.trim().split('\n')
+  t.ok(mineLog.length >= 1 && mineLog.every((l) => / a2 /.test(l)), mineLog.join('\n'))
 
   await tm.as('a1', ['sync'])
   const parent = await tm.as('a1', ['task', 'show', id])
