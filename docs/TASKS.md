@@ -133,13 +133,44 @@ task kind=idea           approvals=1 reviewers=ryan
 
 Reviews of changes (Ship, Show, Ask) are in [AGENTS.md](AGENTS.md).
 
+## From a script
+
+Workers that run without an agent reading the output (a loop around a coding tool, say)
+should read JSON, not the text, which is written for agents and changes as hs improves:
+
+```sh
+hs watch --new-task --json --sync      # blocks until there's work: one task per line
+hs task list --json                    # the board: one task per line (--all for closed ones)
+hs task start T1a2b3c --if-free --no-review --json
+hs restore --all                       # throw away whatever the tool changed
+hs info --json                         # invite, writer key, main
+```
+
+A task line has `id`, `title`, `kind`, `state` (`open`, `led`, `done` or `dropped`), `lead`,
+`coLeads`, `also`, `standingBy`, `stale`, `paths`, `spec`, `author`, `filed`, `parent`,
+`suggestedLead`, `approval` and `doneIn`. `task start --json` prints one object whose
+`result` says what happened:
+
+| `result`    | meaning                                                        | build it? |
+| ----------- | -------------------------------------------------------------- | --------- |
+| `lead`      | you lead it                                                    | yes       |
+| `co-lead`   | you share it (`--with`)                                        | yes       |
+| `aside`     | someone already led it; no claim of yours was made             | no        |
+| `withdrawn` | `--if-free`: a teammate started it in the same instant and won | no        |
+| `tie`       | a teammate started it in the same instant and won (exit 2)     | no        |
+| `closed`    | the task is done or dropped                                    | no        |
+
+It also has `task`, `title`, `lead`, `you`, `reviewer` (true when the closing land will ask
+you), `offline` (true when no peer heard the start), `state`, `paths` and `spec`. Exit codes
+stay as for agents: standing aside is 0. So decide from `result`, not from the code.
+
 ## The commands
 
 | command                                                                         | what                                          |
 | ------------------------------------------------------------------------------- | --------------------------------------------- |
 | `hs task`, `hs task list [--all]`                                               | the board                                     |
 | `hs task show <task>`                                                           | one task: spec, paths, leads, subtasks        |
-| `hs watch --new-task [--sync]`                                                  | wait for an open task nobody leads            |
+| `hs watch --new-task [--sync] [--json]`                                         | wait for an open task nobody leads            |
 | `hs task new [title] [--from f] [--kind k] [--idea] [--paths p] [--lead h]`     | file a task                                   |
 | `hs task split <task> <title> [--paths p...] [--spec text]`                     | a subtask (the lead's or author's)            |
 | `hs task start [task] [--new title] [--if-free] [--with h] [--note t] [--take]` | start it: the first to start leads            |
